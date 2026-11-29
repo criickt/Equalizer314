@@ -31,6 +31,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.IntentCompat
 import com.bearinmind.equalizer314.MainActivity
 import com.bearinmind.equalizer314.R
+import com.bearinmind.equalizer314.state.AutoStartPrefs
 import com.bearinmind.equalizer314.state.EqPreferencesManager
 import com.bearinmind.equalizer314.state.HrirLibrary
 import java.util.concurrent.atomic.AtomicReference
@@ -50,6 +51,8 @@ class VirtualSurroundService : Service() {
         const val ACTION_STATE = "com.bearinmind.equalizer314.VS_STATE"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
+        /** Started by auto-start for a trigger device: the run ends when that device stops being the output. */
+        const val EXTRA_AUTO_STARTED = "auto_started"
         const val ERROR_REVOKED = "revoked"
         const val ERROR_HRIR = "hrir"
         const val ERROR_CAPTURE = "capture"
@@ -71,6 +74,9 @@ class VirtualSurroundService : Service() {
         @Volatile var mutedApps = 0
             private set
         @Volatile var lastError: String? = null
+            private set
+        /** The current run was started by auto-start (not by the switch in Experimental). */
+        @Volatile var autoStarted = false
             private set
 
         val isRunning: Boolean get() = status == Status.STARTING || status == Status.RUNNING || status == Status.NO_SESSIONS
@@ -128,6 +134,7 @@ class VirtualSurroundService : Service() {
     private val pendingConvolver = AtomicReference<HrirConvolver?>(null)
     private var muter: SessionMuter? = null
     private var sampleRate = 48000
+    private var routeWatch: AudioRoutingMonitor? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -173,6 +180,22 @@ class VirtualSurroundService : Service() {
         matchUids = IntArray(0)
         audioThread = Thread({ runEngine(mp) }, "VirtualSurroundAudio").also { it.start() }
         muter = SessionMuter().also { it.start() }
+        autoStarted = intent.getBooleanExtra(EXTRA_AUTO_STARTED, false)
+        if (autoStarted) watchTriggerDevice()
+    }
+
+    /** An auto-started run ends with its trigger device: stop once another output takes over (auto-start's "turn off on disconnect"). */
+    private fun watchTriggerDevice() {
+        routeWatch = AudioRoutingMonitor(this).apply {
+            onRouteChange = { change ->
+                val a = AutoStartPrefs(this@VirtualSurroundService)
+                if (running && a.enabled && a.stopOnDisconnect && !a.isVsTrigger(change.key, change.label)) {
+                    Log.d(TAG, "trigger device gone ('${change.label}' is the output now) — stopping")
+                    stopSelf()
+                }
+            }
+            start()
+        }
     }
 
     // The user (status-bar chip / "Stop sharing") or another recording ended the projection.
@@ -327,6 +350,9 @@ class VirtualSurroundService : Service() {
 
     override fun onDestroy() {
         running = false
+        routeWatch?.stop()
+        routeWatch = null
+        autoStarted = false
         muter?.stop()
         muter = null
         // Unblock the pending read, then wait for the thread to release record/track.

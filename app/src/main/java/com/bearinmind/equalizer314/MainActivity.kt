@@ -251,6 +251,9 @@ class  MainActivity : AppCompatActivity() {
                 android.widget.Toast.makeText(this, getString(R.string.backup_restored), android.widget.Toast.LENGTH_SHORT).show()
                 // Rebuild the live DSP from the restored settings before the UI reloads.
                 startService(Intent(this, EqService::class.java).setAction(EqService.ACTION_RELOAD_PREFS))
+                // Restored auto-start settings: nothing fires for the device in use right now, and "Stay ready" follows the restored choice.
+                com.bearinmind.equalizer314.audio.AutoStart.markCurrentHandled(this)
+                com.bearinmind.equalizer314.audio.AutoStart.syncStandby(this)
                 // Re-apply the restored theme choice, then recreate so all screens, presets, and bindings reload from the new prefs.
                 EqApp.themeStamp++
                 EqApp.applyNightMode(this)
@@ -785,6 +788,8 @@ class  MainActivity : AppCompatActivity() {
                 else -> eqPrefs.savePowerState(false)
             }
             stateManager.pendingStartEq = false
+            // Auto-start "Stay ready": the standby service comes back with the app (a boot receiver may not start it on Android 15+).
+            com.bearinmind.equalizer314.audio.AutoStart.syncStandby(this)
             // Experimental lock retired (LegacyFeatures.kt); DP band count forced to 128 on fresh launch.
             eqPrefs.saveDpBandCount(128)
         }
@@ -3356,6 +3361,12 @@ class  MainActivity : AppCompatActivity() {
         // Audio Effects & Misc Settings — groups Channel Settings, Pipeline, Gain Reduction.
         findViewById<View>(R.id.audioMiscCard).setOnClickListener {
             startActivity(Intent(this, AudioMiscSettingsActivity::class.java))
+            overridePendingTransition(R.anim.fade_in, R.anim.fade_out)
+        }
+
+        // Auto-start — which devices turn the EQ / virtual surround on when they connect.
+        findViewById<View>(R.id.autoStartCard).setOnClickListener {
+            startActivity(Intent(this, AutoStartActivity::class.java))
             overridePendingTransition(R.anim.fade_in, R.anim.fade_out)
         }
 

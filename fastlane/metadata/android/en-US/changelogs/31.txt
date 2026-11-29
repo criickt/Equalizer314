@@ -1,0 +1,6 @@
+Added auto-start the EQ and virtual surround when chosen headphones connect
+
+Fixed the same headphones being listed twice in Auto-start
+Fixed switching virtual surround on in Auto-start doing nothing until the next connection
+Fixed the equalizer's "Offline" notification showing while Auto-start is on and the equalizer is off
+Auto-start's tap-to-start notification for virtual surround now says when "Display over other apps" is all that's missing, and takes you there

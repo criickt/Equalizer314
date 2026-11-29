@@ -468,6 +468,45 @@
         <item quantity="one">%1$d target</item>
         <item quantity="other">%1$d targets</item>
     </plurals>
+    <!-- Auto-start -->
+    <string name="auto_start">Auto-start</string>
+    <string name="auto_start_card_desc">Turn on by itself when your headphones connect</string>
+    <string name="auto_start_master_title">Start when a device connects</string>
+    <string name="auto_start_master_desc">Turns the equalizer or virtual surround on when one of the devices below becomes the audio output</string>
+    <string name="auto_start_stop_title">Turn off on disconnect</string>
+    <string name="auto_start_stop_desc">Turns off again whatever auto-start turned on, once the device is gone. An equalizer you had already switched on yourself stays on.</string>
+    <string name="auto_start_ready_title">Stay ready in the background</string>
+    <string name="auto_start_ready_desc">Keeps the equalizer notification while it\'s off, so wired and USB devices are noticed right away. Bluetooth works without it.</string>
+    <string name="auto_start_devices_empty">No devices seen yet. Connect your headphones once and they show up here.</string>
+    <string name="auto_start_eq">Equalizer</string>
+    <string name="auto_start_vs">Virtual surround</string>
+    <string name="auto_start_connected">Connected</string>
+    <string name="auto_start_wired_hint">A 3.5 mm plug is only noticed while the app is running: turn on \"Stay ready in the background\"</string>
+    <string name="auto_start_autoswitch_off">Device auto-switch is off, so the presets chosen here aren\'t applied. Tap to turn it on.</string>
+    <string name="auto_start_setup">Setup</string>
+    <string name="auto_start_allow">Allow</string>
+    <string name="auto_start_allowed">Allowed</string>
+    <string name="auto_start_perm_bt_title">Nearby devices</string>
+    <string name="auto_start_perm_bt_desc">Needed to notice Bluetooth headphones while the app is closed</string>
+    <string name="auto_start_perm_notif_title">Notifications</string>
+    <string name="auto_start_perm_notif_desc">Where Android won\'t let the app start by itself, you get a notification to tap instead</string>
+    <string name="auto_start_perm_overlay_title">Display over other apps</string>
+    <string name="auto_start_perm_overlay_desc">Lets the app start from the background for USB devices, and bring up the virtual surround prompt without a tap. Nothing is drawn over other apps.</string>
+    <string name="auto_start_perm_record_title">Audio recording</string>
+    <string name="auto_start_perm_record_desc">Virtual surround works on a recording of what\'s playing</string>
+    <string name="auto_start_vs_hrir_title">HRIR file</string>
+    <string name="auto_start_vs_hrir_none">None chosen yet. Tap to pick one under Experimental.</string>
+    <string name="auto_start_vs_consent_title">Recording prompt</string>
+    <string name="auto_start_vs_consent_desc">Android asks \"Start recording?\" every time virtual surround starts. To have it answered for you, run this once from a computer (tap to copy):</string>
+    <string name="auto_start_vs_consent_done">Answered for you: virtual surround starts by itself when the device connects</string>
+    <string name="auto_start_vs_consent_needs_overlay">Answered for you. Starting without a tap also needs \"Display over other apps\" above: Android won\'t let an app in the background start it otherwise.</string>
+    <string name="auto_start_prompt_title">%1$s connected</string>
+    <string name="auto_start_prompt_eq">Tap to turn the equalizer on</string>
+    <string name="auto_start_prompt_vs">Tap to start virtual surround</string>
+    <string name="auto_start_prompt_vs_overlay">Tap to start virtual surround. To have it start without this tap, allow \"Display over other apps\".</string>
+    <string name="auto_start_vs_failed">Virtual surround didn\'t start</string>
+    <string name="auto_start_channel_desc">Asks for a tap when Android won\'t let auto-start run by itself</string>
+    <string name="notif_title_standby">Equalizer314: Waiting for device</string>
     <string name="output_session_compatibility">Audio output compatibility</string>
     <string name="output_session_compatibility_description">Use app audio sessions when system-wide processing does not reach your output. System-wide applies the current settings to all detected media sessions; Session-based keeps app presets. Requires session detection. New sessions may take a moment to attach.</string>
 </resources>

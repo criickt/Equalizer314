@@ -15,6 +15,20 @@ class BootCompletedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val prefs = EqPreferencesManager(context)
+        // Auto-start state doesn't survive a reboot: an EQ it had turned on is off again, and the next connection counts as new.
+        val auto = com.bearinmind.equalizer314.state.AutoStartPrefs(context)
+        auto.handledKey = null
+        if (auto.eqSession) {
+            auto.eqSession = false
+            prefs.savePowerState(false)
+        }
+        // "Stay ready" comes back where Android still lets a boot receiver start the service (blocked on 15+, where the next app open does it).
+        AutoStart.syncStandby(context)
+        // Headphones that were already connected when the phone came up never send a connect event to us.
+        if (auto.enabled && auto.hasTriggers()) {
+            val pending = goAsync()
+            AutoStart.wake(context, AutoStart.SETTLE_WINDOW_MS) { runCatching { pending.finish() } }
+        }
         if (!prefs.getPowerState()) return
         Log.d(TAG, "BOOT_COMPLETED — persisted powerOn=true, starting EqService")
         val svc = Intent(context, EqService::class.java)
