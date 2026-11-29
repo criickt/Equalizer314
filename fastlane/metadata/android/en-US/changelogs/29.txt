@@ -1,0 +1,1 @@
+Added auto-start the EQ and virtual surround when chosen headphones connect
