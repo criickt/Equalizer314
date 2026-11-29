@@ -53,6 +53,29 @@ object DeviceIdentity {
 
     private enum class Bucket { BLUETOOTH, WIRED, USB, SPEAKER }
 
+    /** "BT" / "USB" for keys whose device can turn up under more than one key; null for the rest. */
+    fun kindOf(key: String): String? = when {
+        key.startsWith("BT") -> "BT"
+        key.startsWith("USB") -> "USB"
+        else -> null
+    }
+
+    /** Without the Nearby devices permission Android reports a Bluetooth address as XX:XX:XX:XX:12:34. */
+    fun isMaskedBluetooth(key: String): Boolean = key.startsWith("BT:XX:XX:XX:XX:", ignoreCase = true)
+
+    /** One key is the masked form of the other: the same headphones, seen before and after the permission was granted. */
+    fun sameBluetoothAddress(a: String, b: String): Boolean =
+        a.startsWith("BT:") && b.startsWith("BT:") && a.length == b.length &&
+            isMaskedBluetooth(a) != isMaskedBluetooth(b) &&
+            a.takeLast(5).equals(b.takeLast(5), ignoreCase = true)
+
+    /** Groups the keys of one Bluetooth / USB device (same kind, same name); any other key stands alone. */
+    fun groupOf(key: String, label: String?): String {
+        val kind = kindOf(key) ?: return key
+        val alias = aliasName(label) ?: return key
+        return "$kind/${alias.lowercase()}"
+    }
+
     /** Stable identity key for a tracked output; null for outputs we don't bind. */
     fun keyOf(info: AudioDeviceInfo): String? {
         val b = bucket(info.type) ?: return null

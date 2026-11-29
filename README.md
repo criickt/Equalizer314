@@ -9,6 +9,28 @@
 
 Though the app is still in beta, a lot of crash issues and inconsistences are fixed. As of now the app is also released on google play and currently going through the walk of shame. Still in early stages of testing and development, so I'll try my best to make note of your issues, run them myself and fix them as quick as possible.
 
+## Auto-start (this fork)
+
+**Settings › Auto-start** turns the equalizer and/or virtual surround on when one of your headphones becomes the audio output, and off again once it is gone.
+
+Each device you have connected before gets two switches: **Equalizer**, with the preset to load (the same device binding the Audio Output screen edits), and **Virtual surround**. Any number of devices can be triggers for either.
+
+What can wake the app while it is closed depends on how the device connects:
+
+| Device | Starts with the app closed | Needs |
+|---|---|---|
+| Bluetooth | Yes | the *Nearby devices* permission |
+| USB dongle / DAC | Yes | *Display over other apps*, or you get a notification to tap instead (Android 12+ refuses the background start otherwise) |
+| 3.5 mm jack, passive USB-C adapter | Only while the app is running | *Stay ready in the background* (keeps the equalizer notification while it is off) |
+
+Virtual surround records what is playing, and Android asks "Start recording?" every time that starts. With *Display over other apps* allowed the question comes up by itself when the headphones connect; without it you get a notification to tap first. To have Android answer it for you, run this once from a computer:
+
+```
+adb shell appops set com.bearinmind.equalizer314 PROJECT_MEDIA allow
+```
+
+Switching a device on while it is the one in use starts it right away, as if it had just connected.
+
 ## About
 
 To start off there is really no "free" and/or "open source" alternatives to Wavelet and Poweramp EQ out there, and I felt like after using both of those apps ammong other various EQ apps that there were huge shortcomings in terms of the features & accessibilities they offered. When I started developing this app I wanted to have both a powerful parametric eq function with minimal permissions; this is why I choose to use both the DynamicsProcessing & Visualizer APIs as the framework for ths app as you only need minimal permissions for both of them to work in tandem. There are shortcomings from both these APIs, but I'll discuss more of that later.

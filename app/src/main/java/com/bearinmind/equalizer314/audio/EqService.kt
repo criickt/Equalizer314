@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import com.bearinmind.equalizer314.MainActivity
 import com.bearinmind.equalizer314.R
 import com.bearinmind.equalizer314.dsp.ParametricEqualizer
+import com.bearinmind.equalizer314.state.AutoStartPrefs
 import com.bearinmind.equalizer314.state.EqPreferencesManager
 
 class EqService : Service() {
@@ -38,6 +39,10 @@ class EqService : Service() {
         const val ACTION_START_FROM_TILE = "com.bearinmind.equalizer314.START_FROM_TILE"
         /** Idempotent headless start — boot receiver + MainActivity's app-open fallback. */
         const val ACTION_AUTO_START = "com.bearinmind.equalizer314.AUTO_START"
+        /** Auto-start: a trigger device became the active output (also the tap on its "tap to start" notification). */
+        const val ACTION_DEVICE_AUTO_START = "com.bearinmind.equalizer314.DEVICE_AUTO_START"
+        /** Auto-start "Stay ready": keep the service up while the EQ is off so its routing monitor sees every output. */
+        const val ACTION_AUTO_STANDBY = "com.bearinmind.equalizer314.AUTO_STANDBY"
         /** Rebuild the notification after presetName-style pref writes. */
         const val ACTION_NOTIFICATION_REFRESH = "com.bearinmind.equalizer314.NOTIFICATION_REFRESH"
         /** Device binding edited — re-run the coordinator for the routed device immediately. */
@@ -62,6 +67,11 @@ class EqService : Service() {
             private set
 
         internal fun setDpRunning(running: Boolean) { isDpRunning = running }
+
+        /** The live service, for callers that can't reach it through a start intent (Android refuses background starts). */
+        @Volatile
+        var instance: EqService? = null
+            private set
 
         /** Static mirrors of lastDeviceLabel/Key for binder-free route reads. */
         @Volatile
@@ -559,6 +569,7 @@ class EqService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         sessionPrefStores.forEach { it.registerOnSharedPreferenceChangeListener(sessionPrefListener) }
         createNotificationChannel()
         // Feed the converter the device's real mixer sample rate (#26).
@@ -628,9 +639,13 @@ class EqService : Service() {
                 staticLastDeviceKey = change.key
                 staticLastDeviceLabel = change.label
                 coordinator.onRouteChange(change)
+                // Auto-start: an EQ it turned on goes off before the lifecycle below would rebuild it on the new output.
+                autoStopIfTriggerGone(change.key, change.label)
                 // Physical output change → device lifecycle with the route-change recreate.
                 handleDeviceRouteLifecycle(change.key, recreateOnActive = true)
                 refreshSessionProcessing()
+                // Auto-start: fires when this output is a trigger device that just became active.
+                AutoStart.onRouteObserved(this@EqService, change.key, change.label)
             }
             // Populate the "seen" list as devices appear, before they're routed.
             onDeviceSeen = { key, label -> eqPrefs.rememberSeenDevice(key, label) }
@@ -899,6 +914,7 @@ class EqService : Service() {
                 val eq = loadPersistedParametricEq()
                 if (eq != null) {
                     manualOverrideDeviceKey = lastDeviceKey ?: overridePending
+                    claimPowerFromAutoStart()
                     // Configure DP from prefs first — tile start == FAB tap.
                     val p = EqPreferencesManager(this)
                     with(dynamicsManager) {
@@ -963,6 +979,21 @@ class EqService : Service() {
                     }
                 }
                 startGlobalDpFromPrefs()
+                return START_STICKY
+            }
+            ACTION_DEVICE_AUTO_START -> {
+                AutoStart.cancelEqPrompt(this)
+                if (!safeStartForeground()) {
+                    // Not even the tap got us foreground — leave the prompt up for another try.
+                    AutoStart.notifyEqPrompt(this, lastDeviceLabel ?: getString(R.string.this_device))
+                    return START_NOT_STICKY
+                }
+                deviceAutoStart()
+                return START_STICKY
+            }
+            ACTION_AUTO_STANDBY -> {
+                // safeStartForeground re-runs updateNotification, which keeps or drops the notification by the standby setting.
+                if (!safeStartForeground()) return START_NOT_STICKY
                 return START_STICKY
             }
             ACTION_ATTACH_SESSION -> {
@@ -1081,6 +1112,7 @@ class EqService : Service() {
             return true
         }
         manualOverrideDeviceKey = lastDeviceKey ?: overridePending
+        claimPowerFromAutoStart()
         dynamicsManager.curveBypassed = !EqPreferencesManager(this).getEqEnabled()
         dynamicsManager.start(eq)
         val active = dynamicsManager.isActive
@@ -1194,6 +1226,75 @@ class EqService : Service() {
         }
     }
 
+    // ---- Auto-start (AutoStart): EQ on when a trigger device becomes the active output, off again when none is ----
+
+    /** A trigger device is the active output: turn the EQ on unless it already is. When it was off, [AutoStartPrefs.eqSession] marks that the disconnect turns it off again. */
+    fun deviceAutoStart() {
+        if (isProcessingActive) return
+        val p = EqPreferencesManager(this)
+        val wasOn = p.getPowerState()
+        val started = if (p.usesSessionProcessing()) {
+            // Session mode has no global DP — "on" arms the per-app effects (as ACTION_AUTO_START).
+            p.savePowerState(true)
+            sessionEffects?.setArmed(true)
+            sendBroadcast(Intent(ACTION_EQ_STARTED).setPackage(packageName))
+            updateNotification()
+            true
+        } else {
+            // Also reached in-process when Android refused the start intent: hold foreground where it lets us.
+            try { startForeground(NOTIFICATION_ID, buildNotification()) } catch (e: Exception) {
+                Log.w(TAG, "Auto-start: startForeground refused (${e.javaClass.simpleName}) — continuing")
+            }
+            startGlobalDpFromPrefs()
+        }
+        if (started && !wasOn) AutoStartPrefs(this).eqSession = true
+        Log.d(TAG, "Auto-start for '${lastDeviceLabel}': started=$started, was on=$wasOn")
+    }
+
+    /** No trigger device is the active output any more: turn off the EQ auto-start turned on, then leave unless something else needs the service. */
+    private fun deviceAutoStop() {
+        val p = EqPreferencesManager(this)
+        AutoStartPrefs(this).eqSession = false
+        val wasOn = isProcessingActive
+        manualOverrideDeviceKey = null
+        disabledByDevice = false
+        dynamicsManager.stop()
+        if (p.usesSessionProcessing()) sessionEffects?.setArmed(false) else sessionEffects?.releaseAll()
+        p.savePowerState(false)
+        setDpRunning(false)
+        if (wasOn) {
+            showDpStateToast(started = false)
+            sendBroadcast(Intent(ACTION_EQ_STOPPED).setPackage(packageName))
+        }
+        Log.d(TAG, "Auto-start device gone — EQ off")
+        val tvModeOn = com.bearinmind.equalizer314.remote.TvRemoteHub.getMode(this) !=
+            com.bearinmind.equalizer314.remote.TvRemoteHub.MODE_OFF
+        if (tvModeOn || AutoStart.standbyWanted(this)) {
+            updateNotification()
+            scheduleNotificationSettle()
+            return
+        }
+        // Back to how it was before the device connected: no notification, no service.
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+        getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+        stopSelf()
+    }
+
+    /** New active output: an EQ that auto-start turned on ends with its trigger device (or just becomes the user's own when "turn off on disconnect" is off). */
+    private fun autoStopIfTriggerGone(key: String, label: String) {
+        val a = AutoStartPrefs(this)
+        if (!a.eqSession || a.isEqTrigger(key, label)) return
+        if (a.enabled && a.stopOnDisconnect) deviceAutoStop() else a.eqSession = false
+    }
+
+    /** A power-on by hand on an output that is no trigger is the user's own: auto-start won't turn it off. */
+    private fun claimPowerFromAutoStart() {
+        val a = AutoStartPrefs(this)
+        if (!a.eqSession) return
+        val key = lastDeviceKey ?: return
+        if (!a.isEqTrigger(key, lastDeviceLabel ?: "")) a.eqSession = false
+    }
+
     fun updateEq(eq: ParametricEqualizer) {
         if (EqPreferencesManager(this).usesSessionProcessing()) {
             refreshSessionProcessing()
@@ -1289,7 +1390,9 @@ class EqService : Service() {
         val prefs = EqPreferencesManager(this)
         // Paused by a Disable-EQ device with power on: stay foreground so the next device can resume it (issue #136).
         val waitingForDevice = disabledByDevice && prefs.getPowerState()
-        if (!tvModeOn && !dynamicsManager.isActive && !waitingForDevice && prefs.getHideNotificationWhenOff()) {
+        // Auto-start "Stay ready" needs the service alive to notice wired / USB outputs.
+        val standby = AutoStart.standbyWanted(this)
+        if (!tvModeOn && !dynamicsManager.isActive && !waitingForDevice && !standby && prefs.getHideNotificationWhenOff()) {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -1327,6 +1430,7 @@ class EqService : Service() {
         // Keep the QS tile flag in sync across process death.
         setDpRunning(false)
         Log.d(TAG, "EqService destroyed")
+        if (instance === this) instance = null
         super.onDestroy()
     }
 
@@ -1374,7 +1478,13 @@ class EqService : Service() {
         val title = when (com.bearinmind.equalizer314.remote.TvRemoteHub.getMode(this)) {
             com.bearinmind.equalizer314.remote.TvRemoteHub.MODE_SERVER -> getString(R.string.notif_title_remote_controlled)
             com.bearinmind.equalizer314.remote.TvRemoteHub.MODE_CLIENT -> getString(R.string.notif_title_remote)
-            else -> getString(if (isOn) R.string.notif_title_online else R.string.notif_title_offline)
+            else -> getString(
+                when {
+                    isOn -> R.string.notif_title_online
+                    AutoStart.standbyWanted(this) -> R.string.notif_title_standby
+                    else -> R.string.notif_title_offline
+                }
+            )
         }
         val actionLabel = getString(if (isOn) R.string.turn_off else R.string.turn_on)
         val volumeLine = getString(R.string.notif_volume, volumePercent)

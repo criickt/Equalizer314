@@ -27,6 +27,12 @@ class ExperimentalActivity : AppCompatActivity() {
         setupTvMode()
         setupVirtualSurround()
 
+        // Sent here by Auto-start to choose an HRIR file: open the list right away, and go back once one is chosen.
+        if (intent.getBooleanExtra(EXTRA_PICK_HRIR, false)) {
+            returnAfterHrirPick = true
+            if (savedInstanceState == null) showHrirPicker()
+        }
+
         // Hide the legacy "Experimental DP Engine" switch row; the view stays so the card structure holds.
         findViewById<android.view.View>(R.id.expDpModeSwitch)
             ?.let { switch ->
@@ -534,6 +540,7 @@ class ExperimentalActivity : AppCompatActivity() {
     // ---- Virtual surround (issue #128): an HRIR over captured app audio (VirtualSurroundService) ----
 
     private var vsSyncing = false
+    private var returnAfterHrirPick = false
 
     private val vsImport = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
@@ -712,6 +719,7 @@ class ExperimentalActivity : AppCompatActivity() {
                     }
                     dialog?.dismiss()
                     syncVirtualSurround()
+                    if (returnAfterHrirPick) finish()
                 }
             })
             row.addView(styledDialogButton("✕", isCancel = true).apply {
@@ -822,6 +830,7 @@ class ExperimentalActivity : AppCompatActivity() {
                     }
                     vsToast(getString(R.string.imported_quoted, name))
                     syncVirtualSurround()
+                    if (returnAfterHrirPick) finish()
                 }.onFailure { e ->
                     vsToast(
                         if (e is com.bearinmind.equalizer314.dsp.HrirLoader.UnsupportedHrirException)
@@ -867,5 +876,10 @@ class ExperimentalActivity : AppCompatActivity() {
     override fun finish() {
         super.finish()
         overridePendingTransition(R.anim.fade_in, R.anim.fade_out)
+    }
+
+    companion object {
+        /** Open the HRIR file list on arrival and finish once a file is chosen (Auto-start's "choose an HRIR file first"). */
+        const val EXTRA_PICK_HRIR = "pick_hrir"
     }
 }

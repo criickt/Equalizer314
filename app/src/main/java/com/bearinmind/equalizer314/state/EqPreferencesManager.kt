@@ -15,6 +15,7 @@ class EqPreferencesManager(context: Context) {
     private val appBindingsPrefs = context.getSharedPreferences("app_bindings", Context.MODE_PRIVATE)
     // Single custom-preset pool shared by all four EQ modes + AutoEQ + bindings.
     private val customPresetsPrefs = context.getSharedPreferences("custom_presets", Context.MODE_PRIVATE)
+    private val autoStart = AutoStartPrefs(context)
 
     init {
         migrateLegacySimplePresets()
@@ -1048,7 +1049,35 @@ class EqPreferencesManager(context: Context) {
 
     /** Record a device from the routing callback for the Audio Output "devices seen" list. */
     fun rememberSeenDevice(key: String, label: String) {
+        if (mergeMaskedBluetooth(key)) return
         bindingsPrefs.edit().putString("seen_$key", label).apply()
+    }
+
+    /** Without the Nearby devices permission Android reports a Bluetooth address as XX:XX:XX:XX:12:34, so the same headphones were listed a second time once it was granted. One entry stays, under the real address, with the masked one's preset binding, place in the list and auto-start switches. True when [key] is itself the masked form of a device already listed. */
+    private fun mergeMaskedBluetooth(key: String): Boolean {
+        if (!key.startsWith("BT:")) return false
+        val other = bindingsPrefs.all.keys
+            .filter { it.startsWith("seen_BT:") }
+            .map { it.removePrefix("seen_") }
+            .firstOrNull { com.bearinmind.equalizer314.audio.DeviceIdentity.sameBluetoothAddress(it, key) }
+            ?: return false
+        if (com.bearinmind.equalizer314.audio.DeviceIdentity.isMaskedBluetooth(key)) return true
+        val e = bindingsPrefs.edit()
+        if (!bindingsPrefs.contains("binding_$key")) getDeviceBinding(other)?.let { b ->
+            e.putString(
+                "binding_$key",
+                JSONObject().put("key", key).put("label", b.label).put("presetName", b.presetName).toString(),
+            )
+        }
+        e.remove("binding_$other").remove("seen_$other")
+        getHiddenDeviceKeys().let { hidden -> if (other in hidden) e.putStringSet("hidden_devices", (hidden - other) + key) }
+        getDevicesOrder().let { order ->
+            if (other in order) e.putString("devices_order", JSONArray(order.map { if (it == other) key else it }.distinct()).toString())
+        }
+        if (getAppliedBindingKey() == other) e.putString("appliedBindingKey", key)
+        e.apply()
+        autoStart.renameDevice(other, key)
+        return false
     }
 
     /** Returns `(key, label)` pairs for every device the app has seen. */

@@ -16,6 +16,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Auto-start: before Android 12 the Bluetooth connect broadcasts need the old permission. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <!-- Auto-start (optional, granted by the user in system settings): "Display over other apps" is what
+         lets a background app start its service for a USB device and open the virtual surround
+         consent prompt by itself. Nothing is ever drawn over other apps. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- BootCompletedReceiver listens for ACTION_BOOT_COMPLETED so the
          global DP engine can be restored automatically when the user
          had it on before the device powered off. Without this the
@@ -172,6 +178,19 @@
             android:exported="false"
             android:theme="@style/Theme.Equalizer314" />
         <activity
+            android:name="com.bearinmind.equalizer314.AutoStartActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Equalizer314" />
+        <!-- Auto-start's see-through hop that asks Android for the virtual surround capture consent.
+             Own task, kept out of recents, so it never drags the main screen forward. -->
+        <activity
+            android:name="com.bearinmind.equalizer314.VirtualSurroundAutoStartActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|uiMode"
+            android:theme="@style/Theme.Equalizer314.Invisible" />
+        <activity
             android:name="com.bearinmind.equalizer314.ChannelInputActivity"
             android:exported="false"
             android:theme="@style/Theme.Equalizer314" />
@@ -231,6 +250,24 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Auto-start: wakes the app when Bluetooth or USB audio connects / disconnects — these
+             are among the few broadcasts still delivered to a closed app. Exported because the
+             Bluetooth ones come from the Bluetooth stack's own uid; all of them are protected
+             broadcasts other apps can't send, and the receiver only re-reads the audio output. -->
+        <receiver
+            android:name="com.bearinmind.equalizer314.audio.DeviceConnectReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+                <action android:name="android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" />
+                <action android:name="android.bluetooth.action.LE_AUDIO_CONNECTION_STATE_CHANGED" />
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+                <action android:name="android.hardware.usb.action.USB_DEVICE_DETACHED" />
             </intent-filter>
         </receiver>
 

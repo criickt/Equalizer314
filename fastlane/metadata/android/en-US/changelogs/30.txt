@@ -1,0 +1,4 @@
+Added auto-start the EQ and virtual surround when chosen headphones connect
+
+Fixed the same headphones being listed twice in Auto-start
+Fixed switching virtual surround on in Auto-start doing nothing until the next connection

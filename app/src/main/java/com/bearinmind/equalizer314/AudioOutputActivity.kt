@@ -565,6 +565,8 @@ class AudioOutputActivity : AppCompatActivity() {
                     eqPrefs.forgetSeenDevice(key)
                     eqPrefs.removeDeviceBinding(key)
                     eqPrefs.setDeviceHidden(key, false)
+                    // A device gone from the lists must not keep auto-starting things unseen.
+                    com.bearinmind.equalizer314.state.AutoStartPrefs(this@AudioOutputActivity).forget(key)
                     notifyBindingChanged(key)
                     refreshActiveDevice()
                     refreshDevices()
@@ -586,6 +588,7 @@ class AudioOutputActivity : AppCompatActivity() {
                     setOnMenuItemClickListener {
                         eqPrefs.forgetSeenDevice(key)
                         eqPrefs.removeDeviceBinding(key)
+                        com.bearinmind.equalizer314.state.AutoStartPrefs(this@AudioOutputActivity).forget(key)
                         notifyBindingChanged(key)
                         refreshDevices()
                         true
