@@ -61,6 +61,12 @@
         <item name="colorSurfaceContainerHighest">#FF1A1A1A</item>
     </style>
 
+    <!-- Auto-start's virtual surround consent hop: a window with nothing in it. -->
+    <style name="Theme.Equalizer314.Invisible" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
     <!-- Rounded dialog -->
     <style name="Theme.Equalizer314.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="android:windowBackground">@drawable/bg_dialog_rounded</item>

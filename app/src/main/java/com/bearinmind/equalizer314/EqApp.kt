@@ -19,13 +19,16 @@ class EqApp : Application() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             Thread { com.bearinmind.equalizer314.audio.VirtualSurroundService.healStaleMutes(this) }.start()
         }
+        // Auto-start: watch outputs for as long as this process lives (no-op unless the feature is on).
+        com.bearinmind.equalizer314.audio.AutoStart.syncWatcher(this)
     }
 
     // Black (AMOLED) theme: overlay every activity at creation; activities built under an older stamp recreate on resume.
     private val createdUnderStamp = WeakHashMap<Activity, Int>()
     private val amoledHook = object : ActivityLifecycleCallbacks {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
-            if (amoledActive(activity)) activity.theme.applyStyle(R.style.ThemeOverlay_Equalizer314_Amoled, true)
+            // The auto-start consent hop is see-through; the overlay's black window background would flash.
+            if (amoledActive(activity) && activity !is VirtualSurroundAutoStartActivity) activity.theme.applyStyle(R.style.ThemeOverlay_Equalizer314_Amoled, true)
             createdUnderStamp[activity] = themeStamp
         }
         override fun onActivityResumed(activity: Activity) {

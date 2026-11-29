@@ -148,33 +148,43 @@ class AudioRoutingMonitor(
         onRouteChange?.invoke(RouteChange(key, label))
     }
 
-    /** Where media would play right now per Android's routing policy (API 33+); needs no active playback. */
-    private fun policyRoutedDevice(): AudioDeviceInfo? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
-        val media = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
-        return runCatching { audioManager.getAudioDevicesForAttributes(media) }.getOrNull()
-            ?.firstOrNull { it.isSink && DeviceIdentity.keyOf(it) != null }
-    }
+    private fun policyRoutedDevice(): AudioDeviceInfo? = policyRoutedDevice(audioManager)
 
     /** Highest-priority connected sink [DeviceIdentity] tracks; null when none. */
-    fun pickActiveOutput(): AudioDeviceInfo? {
-        val all = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-        var best: AudioDeviceInfo? = null
-        var bestPri = 0
-        for (d in all) {
-            if (!d.isSink) continue
-            DeviceIdentity.keyOf(d) ?: continue   // skips HFP/SCO/HDMI/etc.
-            val p = DeviceIdentity.priority(d)
-            if (p > bestPri) {
-                bestPri = p
-                best = d
-            }
-        }
-        return best
-    }
+    fun pickActiveOutput(): AudioDeviceInfo? = pickActiveOutput(audioManager)
 
     companion object {
         private const val TAG = "AudioRoutingMonitor"
         private const val DEBOUNCE_MS = 400L
+
+        /** Where media would play right now per Android's routing policy (API 33+); needs no active playback. */
+        private fun policyRoutedDevice(audioManager: AudioManager): AudioDeviceInfo? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+            val media = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+            return runCatching { audioManager.getAudioDevicesForAttributes(media) }.getOrNull()
+                ?.firstOrNull { it.isSink && DeviceIdentity.keyOf(it) != null }
+        }
+
+        private fun pickActiveOutput(audioManager: AudioManager): AudioDeviceInfo? {
+            val all = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            var best: AudioDeviceInfo? = null
+            var bestPri = 0
+            for (d in all) {
+                if (!d.isSink) continue
+                DeviceIdentity.keyOf(d) ?: continue   // skips HFP/SCO/HDMI/etc.
+                val p = DeviceIdentity.priority(d)
+                if (p > bestPri) {
+                    bestPri = p
+                    best = d
+                }
+            }
+            return best
+        }
+
+        /** One-shot read of the active output without a running monitor: routing policy first, else the BT > USB > wired > speaker guess. */
+        fun currentOutput(context: Context): AudioDeviceInfo? {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
+            return policyRoutedDevice(am) ?: pickActiveOutput(am)
+        }
     }
 }

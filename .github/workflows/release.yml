@@ -49,8 +49,9 @@ defaults:
 
 env:
   TAG_PREFIX: Equalizer314-v
-  # SHA-256 of the release certificate, as in F-Droid's AllowedAPKSigningKeys
-  RELEASE_CERT_SHA256: 7a8368d18ad64294f9aadf4b736adcd15cb0cb88c6b9dc2e0bd5f1e461b83e52
+  # Fork: SHA-256 of this repository's own release certificate, from the repository variable RELEASE_CERT_SHA256
+  # (upstream pins the key F-Droid expects here). Left unset, a release is signed with whatever key the secrets hold.
+  RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
   # same versions as app/build.gradle.kts and F-Droid's recipe (ndk: r27c)
   NDK_VERSION: 27.2.12479018
   CMAKE_VERSION: 3.22.1
@@ -302,8 +303,10 @@ jobs:
           apk="$(ls dist/*.apk)"
           certs="$("$apksigner" verify --print-certs "$apk")"
           sha="$(sed -n 's/.*certificate SHA-256 digest: //p' <<<"$certs" | head -n 1)"
-          if [ "$RELEASING" = true ] && [ "$sha" != "$RELEASE_CERT_SHA256" ]; then
-            echo "::error::$apk is signed with $sha, not the release key F-Droid expects"
+          # the variable may be pasted the way keytool prints it (upper case, with colons)
+          want="$(tr -d ': ' <<<"$RELEASE_CERT_SHA256" | tr 'A-F' 'a-f')"
+          if [ "$RELEASING" = true ] && [ -n "$want" ] && [ "$sha" != "$want" ]; then
+            echo "::error::$apk is signed with $sha, not the release key in the repository variable RELEASE_CERT_SHA256"
             exit 1
           fi
           {

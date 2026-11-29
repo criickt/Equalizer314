@@ -12,9 +12,14 @@ object BackupManager {
         "custom_presets",   // the shared custom-preset pool
         "device_bindings",  // per-output-device preset bindings
         "app_bindings",     // per-app session bindings
+        "auto_start",       // auto-start devices + options
     )
-    // Probed from the running device's audio engine — never carry it to another phone in a backup.
-    private val DEVICE_LOCAL_KEYS = setOf("reverbExtraParamsSupported")
+    // Probed from the running device's audio engine, or state of the connection in progress — never carried in a backup.
+    private val DEVICE_LOCAL_KEYS = setOf(
+        "reverbExtraParamsSupported",
+        com.bearinmind.equalizer314.state.AutoStartPrefs.KEY_HANDLED,
+        com.bearinmind.equalizer314.state.AutoStartPrefs.KEY_EQ_SESSION,
+    )
 
     fun exportAll(context: Context): String {
         val root = JSONObject()
